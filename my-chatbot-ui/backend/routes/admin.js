@@ -89,7 +89,7 @@ router.get("/doctors", (req, res) => {
       d.contact,
       d.region,
       d.created_at,
-      da.email,
+      ANY_VALUE(da.email) AS email,
       COUNT(a.id) AS total_appointments,
       MAX(a.created_at) AS last_activity
     FROM doctors d
@@ -108,7 +108,6 @@ router.get("/doctors", (req, res) => {
     res.json({ success: true, doctors });
   });
 });
-
 /* =====================================
    GET SINGLE USER DETAILS
 ===================================== */
@@ -129,13 +128,11 @@ router.get("/users/:email", (req, res) => {
     }
   );
 });
-
 /* =====================================
-   GET SINGLE DOCTOR DETAILS
+   GET ALL DOCTORS (ADMIN PANEL)
 ===================================== */
-router.get("/doctors/:id", (req, res) => {
-  db.query(
-    `
+router.get("/doctors", (req, res) => {
+  const query = `
     SELECT
       d.id,
       d.name,
@@ -144,25 +141,24 @@ router.get("/doctors/:id", (req, res) => {
       d.contact,
       d.region,
       d.created_at,
-      da.email
+      ANY_VALUE(da.email) AS email,
+      COUNT(a.id) AS total_appointments,
+      MAX(a.created_at) AS last_activity
     FROM doctors d
     LEFT JOIN doctor_accounts da ON da.doctor_id = d.id
-    WHERE d.id = ?
-    LIMIT 1
-    `,
-    [req.params.id],
-    (err, results) => {
-      if (err) {
-        return res.json({ success: false, message: "DB error" });
-      }
+    LEFT JOIN appointments a ON a.doctor_id = d.id
+    GROUP BY d.id
+    ORDER BY last_activity DESC, d.created_at DESC
+  `;
 
-      if (results.length === 0) {
-        return res.json({ success: false, message: "Doctor not found" });
-      }
-
-      res.json({ success: true, doctor: results[0] });
+  db.query(query, (err, results) => {
+    if (err) {
+      console.error("Admin doctor list error:", err);
+      return res.json({ success: false, message: "DB error" });
     }
-  );
+
+    res.json({ success: true, doctors: results });
+  });
 });
 
 /* =====================================
